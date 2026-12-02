@@ -1,0 +1,13 @@
+[project]
+name = "abstain"
+version = "0.1.0"
+description = "Evidence-aware abstention: probes and low-rank interventions on Qwen2.5-3B-Instruct (CS230)"
+requires-python = ">=3.10"
+dependencies = ["torch>=2.2", "transformers>=4.45", "peft>=0.12", "datasets>=2.19", "accelerate", "scikit-learn>=1.3", "numpy", "pyyaml", "matplotlib", "tqdm"]
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
