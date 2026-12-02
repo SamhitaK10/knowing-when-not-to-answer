@@ -1,0 +1,79 @@
+# Evidence-aware abstention: default experiment config.
+# Every script takes --config and dotted overrides, e.g. probe.C_grid=[0.1,1.0]
+
+seed: 230
+out_dir: runs/default            # everything (data, activations, preds, report) lands here
+
+model:
+  name: Qwen/Qwen2.5-3B-Instruct
+  dtype: bfloat16                # float32 on CPU
+  device: auto                   # auto | cuda | cpu
+  max_prompt_tokens: 1536
+
+data:
+  ragtruth_dir: data/raw/RAGTruth/dataset     # git clone https://github.com/ParticleMedia/RAGTruth data/raw/RAGTruth
+  fever_hf_name: copenlu/fever_gold_evidence  # claim, label, evidence=[[title, sent_id, text], ...]
+  fever_local_jsonl: null                     # optional offline copy with the same fields
+  fever_max_claims: 6000                      # SUPPORTS/REFUTES claims used to build pairs
+  fever_max_nei: 1500                         # naturally-insufficient NEI claims for the transfer set
+  fever_distractors: 3                        # same-page sentences added as topical distractors
+  ragtruth_max_abstaining_models: 1           # a question counts as answerable if <= this many of 6 models abstained
+  split: {train: 0.8, val: 0.1, test: 0.1}
+  audit_size: 200
+
+nli:                             # stage 1b: drop constructed "insufficient" items the evidence still decides
+  model: MoritzLaurer/DeBERTa-v3-large-mnli-fever-anli-ling-wanli
+  threshold: 0.5
+  batch_size: 16
+
+judge:                           # stage 5b: correctness of free-form RAGTruth answers
+  model: Qwen/Qwen2.5-7B-Instruct  # ~15 GB in bf16; Qwen/Qwen2.5-3B-Instruct if memory is tight
+  batch_size: 8
+
+prompts:
+  probe_prompt: forced           # prompt whose final-token activations the probe sees: forced | abstain
+  abstain_text: "Insufficient evidence."
+
+probe:
+  layers: all                    # or a list, e.g. [12, 18, 24]
+  C_grid: [0.001, 0.01, 0.1, 1.0]
+  max_iter: 2000
+
+coverage_target: 0.90            # fraction of answerable questions answered at the operating point
+
+generation:
+  batch_size: 8
+  max_new_tokens_fever: 8
+  max_new_tokens_qa: 64
+
+intervention:                    # LoReFT-style low-rank edit at one layer, last k prompt positions
+  layer: null                    # null -> the probe's best layer
+  rank: 4
+  positions: 4
+  lr: 0.001
+  epochs: 2
+  batch_size: 8
+  preserve_lambda: 1.0           # penalty on ||delta h||^2 for sufficient-evidence inputs
+  max_train: 4000
+
+lora:
+  r: 8
+  alpha: 16
+  dropout: 0.05
+  target_modules: [q_proj, v_proj]
+  lr: 0.0002
+  epochs: 1
+  batch_size: 4
+  max_train: 4000
+
+dpo:                             # optional preference baseline; LoRA shape from `lora`
+  beta: 0.1
+  lr: 0.00005
+  epochs: 1
+  batch_size: 4
+  max_train: 4000
+
+eval:
+  bootstrap: 2000
+  methods: [unconstrained, prompt, probe_gate, intervention, lora, dpo]
+  reference_method: prompt
